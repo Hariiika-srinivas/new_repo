@@ -28,11 +28,13 @@ import {
   hashPasswordApi,
   syncSecurityConfigApi,
 } from '../services/apiClient';
+import { getFreshGpsReading } from '../services/geoService';
 import {
-  buildOpenStreetMapEmbedUrl,
-  buildOpenStreetMapLink,
-  getFreshGpsReading,
-} from '../services/geoService';
+  CampusGeofencesOverviewMap,
+  ClassroomGeofenceMapsProvider,
+  ClassroomGeofencePicker,
+  buildGoogleMapsLink,
+} from '../components/ClassroomGeofenceMap';
 import { BiometricEnrollmentModal } from '../components/BiometricEnrollmentModal';
 import {
   createClassSection,
@@ -492,6 +494,18 @@ export function AdminDashboard() {
     URL.revokeObjectURL(url);
   };
 
+  const defaultGeofenceCenter = useMemo(() => {
+    const firstValid = classrooms.find(
+      (rm) =>
+        Number.isFinite(rm.latitude) &&
+        Number.isFinite(rm.longitude) &&
+        (rm.latitude !== 0 || rm.longitude !== 0),
+    );
+    return firstValid
+      ? { lat: firstValid.latitude, lng: firstValid.longitude }
+      : undefined;
+  }, [classrooms]);
+
   if (loading) {
     return (
       <div className="py-16 flex items-center justify-center gap-3 text-sm text-slate-300">
@@ -501,7 +515,11 @@ export function AdminDashboard() {
     );
   }
 
+  const parsedRoomLat = roomLat.trim() !== '' && Number.isFinite(Number(roomLat)) ? Number(roomLat) : null;
+  const parsedRoomLng = roomLng.trim() !== '' && Number.isFinite(Number(roomLng)) ? Number(roomLng) : null;
+
   return (
+    <ClassroomGeofenceMapsProvider>
     <div className="space-y-6 pb-10">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
         <div>
@@ -1025,6 +1043,35 @@ export function AdminDashboard() {
                 {capturingGps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
                 Use Current Device GPS Coordinates
               </button>
+              <ClassroomGeofencePicker
+                mapIdKey="register-classroom-geofence-map"
+                latitude={parsedRoomLat}
+                longitude={parsedRoomLng}
+                radiusMeters={roomRadius}
+                defaultCenter={defaultGeofenceCenter}
+                roomLabel={roomName || undefined}
+                heightClassName="h-64"
+                onChange={({ latitude, longitude }) => {
+                  setRoomLat(latitude.toFixed(6));
+                  setRoomLng(longitude.toFixed(6));
+                }}
+                onRadiusChange={(nextRadius) => setRoomRadius(nextRadius)}
+              />
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span>Live Geofence Radius</span>
+                  <span className="font-mono text-blue-300 tabular-nums">{roomRadius}m</span>
+                </div>
+                <input
+                  type="range"
+                  min={5}
+                  max={500}
+                  step={5}
+                  value={Math.min(500, Math.max(5, Number(roomRadius) || 50))}
+                  onChange={(e) => setRoomRadius(Number(e.target.value))}
+                  className="w-full accent-blue-500 cursor-pointer"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <label className="space-y-1">
                   <span className="text-slate-400">Allowed Radius (m)</span>
@@ -1063,6 +1110,10 @@ export function AdminDashboard() {
           </div>
 
           <div className="lg:col-span-7 space-y-6">
+            <CampusGeofencesOverviewMap
+              classrooms={classrooms}
+              onEditClassroom={(rm) => setEditingClassroom(rm)}
+            />
             <div className="rounded-2xl bg-[#111C33] border border-slate-800 p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-white">Registered Classrooms &amp; Geofences</h2>
@@ -1121,7 +1172,7 @@ export function AdminDashboard() {
                                   <>
                                     {' · '}
                                     <a
-                                      href={buildOpenStreetMapLink(rm.latitude, rm.longitude)}
+                                      href={buildGoogleMapsLink(rm.latitude, rm.longitude)}
                                       target="_blank"
                                       rel="noreferrer"
                                       className="text-blue-400 hover:underline inline-flex items-center gap-0.5"
@@ -2653,7 +2704,7 @@ export function AdminDashboard() {
                 setBusy(false);
               }
             }}
-            className="w-full max-w-lg rounded-2xl bg-[#0F192E] border border-slate-800 p-6 space-y-4 my-auto"
+            className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl bg-[#0F192E] border border-slate-800 p-6 space-y-4 my-auto"
           >
             <h3 className="text-base font-semibold text-white">
               Edit Classroom Geofence · {editingClassroom.roomName}
@@ -2766,26 +2817,58 @@ export function AdminDashboard() {
                 Use Current GPS
               </button>
               <a
-                href={buildOpenStreetMapLink(editingClassroom.latitude, editingClassroom.longitude)}
+                href={buildGoogleMapsLink(editingClassroom.latitude, editingClassroom.longitude)}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="min-h-[38px] px-3 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5"
               >
-                Open in OpenStreetMap
+                Open in Google Maps
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
 
-            {(editingClassroom.latitude !== 0 || editingClassroom.longitude !== 0) && (
-              <div className="rounded-xl overflow-hidden border border-slate-800 h-44 bg-[#0B1325]">
-                <iframe
-                  title="Classroom geofence map preview"
-                  src={buildOpenStreetMapEmbedUrl(editingClassroom.latitude, editingClassroom.longitude)}
-                  className="w-full h-full border-0"
-                  loading="lazy"
-                />
+            <ClassroomGeofencePicker
+              mapIdKey="edit-classroom-geofence-map"
+              latitude={Number.isFinite(editingClassroom.latitude) ? editingClassroom.latitude : null}
+              longitude={Number.isFinite(editingClassroom.longitude) ? editingClassroom.longitude : null}
+              radiusMeters={editingClassroom.allowedRadiusMeters}
+              defaultCenter={defaultGeofenceCenter}
+              roomLabel={editingClassroom.roomName}
+              heightClassName="h-64"
+              onChange={({ latitude, longitude }) =>
+                setEditingClassroom((prev) =>
+                  prev ? { ...prev, latitude, longitude } : prev,
+                )
+              }
+              onRadiusChange={(nextRadius) =>
+                setEditingClassroom((prev) =>
+                  prev ? { ...prev, allowedRadiusMeters: nextRadius } : prev,
+                )
+              }
+            />
+
+            <div className="space-y-1.5 text-xs">
+              <div className="flex items-center justify-between text-slate-300">
+                <span>Live Geofence Radius</span>
+                <span className="font-mono text-blue-300 tabular-nums">
+                  {editingClassroom.allowedRadiusMeters}m
+                </span>
               </div>
-            )}
+              <input
+                type="range"
+                min={5}
+                max={500}
+                step={5}
+                value={Math.min(500, Math.max(5, Number(editingClassroom.allowedRadiusMeters) || 50))}
+                onChange={(e) =>
+                  setEditingClassroom({
+                    ...editingClassroom,
+                    allowedRadiusMeters: Number(e.target.value),
+                  })
+                }
+                className="w-full accent-blue-500 cursor-pointer"
+              />
+            </div>
 
             <div className="grid grid-cols-3 gap-2 text-xs">
               <label className="space-y-1">
@@ -3503,5 +3586,6 @@ export function AdminDashboard() {
         />
       )}
     </div>
+    </ClassroomGeofenceMapsProvider>
   );
 }
