@@ -340,6 +340,47 @@ export function FacultyDashboard() {
       .sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.startTime.localeCompare(b.startTime));
   }, [timetable, facultyProfile?.id, facultyId]);
 
+  const loadEditorStudentRecords = useCallback(async (studentId: string) => {
+    if (!studentId) {
+      setEditorRecords([]);
+      return;
+    }
+    setLoadingEditorRecords(true);
+    try {
+      const recs = await listStudentAttendanceRecordsByStudent(studentId);
+      setEditorRecords(recs);
+    } catch (err) {
+      setError(formatError(err, 'Unable to load student attendance history.'));
+    } finally {
+      setLoadingEditorRecords(false);
+    }
+  }, []);
+
+  const openAlterModal = useCallback(
+    async (student: StudentRecord, session: AttendanceSession) => {
+      setAlterTarget({ student, session });
+      if (student.id === editorStudentId && editorRecords.length > 0 && !loadingEditorRecords) {
+        setModalRecords(editorRecords);
+        setLoadingModalRecords(false);
+        return;
+      }
+      setLoadingModalRecords(true);
+      setModalRecords([]);
+      try {
+        const recs = await listStudentAttendanceRecordsByStudent(student.id);
+        setModalRecords(recs);
+        if (student.id === editorStudentId) {
+          setEditorRecords(recs);
+        }
+      } catch (err) {
+        setError(formatError(err, 'Could not load student attendance history for % calculation.'));
+      } finally {
+        setLoadingModalRecords(false);
+      }
+    },
+    [editorStudentId, editorRecords, loadingEditorRecords],
+  );
+
   if (!user) return null;
 
   if (!canEnterConsole || showFacultyAuth) {
@@ -544,47 +585,6 @@ export function FacultyDashboard() {
       setBusyAction(false);
     }
   };
-
-  const loadEditorStudentRecords = useCallback(async (studentId: string) => {
-    if (!studentId) {
-      setEditorRecords([]);
-      return;
-    }
-    setLoadingEditorRecords(true);
-    try {
-      const recs = await listStudentAttendanceRecordsByStudent(studentId);
-      setEditorRecords(recs);
-    } catch (err) {
-      setError(formatError(err, 'Unable to load student attendance history.'));
-    } finally {
-      setLoadingEditorRecords(false);
-    }
-  }, []);
-
-  const openAlterModal = useCallback(
-    async (student: StudentRecord, session: AttendanceSession) => {
-      setAlterTarget({ student, session });
-      if (student.id === editorStudentId && editorRecords.length > 0 && !loadingEditorRecords) {
-        setModalRecords(editorRecords);
-        setLoadingModalRecords(false);
-        return;
-      }
-      setLoadingModalRecords(true);
-      setModalRecords([]);
-      try {
-        const recs = await listStudentAttendanceRecordsByStudent(student.id);
-        setModalRecords(recs);
-        if (student.id === editorStudentId) {
-          setEditorRecords(recs);
-        }
-      } catch (err) {
-        setError(formatError(err, 'Could not load student attendance history for % calculation.'));
-      } finally {
-        setLoadingModalRecords(false);
-      }
-    },
-    [editorStudentId, editorRecords, loadingEditorRecords],
-  );
 
   const buildAuditSummary = (
     student: StudentRecord,
